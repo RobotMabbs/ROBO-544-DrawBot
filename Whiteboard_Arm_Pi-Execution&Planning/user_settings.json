@@ -1,0 +1,15 @@
+{
+  "microsteps": 1,
+  "dir_high_for_cw_m1": false,
+  "dir_high_for_cw_m2": true,
+  "cw_verified_m1": false,
+  "cw_verified_m2": false,
+  "max_rate": 35.0,
+  "acceleration": 27.5,
+  "jerk": 112.5,
+  "pen_up_deg": 120.0,
+  "pen_down_deg": 90.0,
+  "ssh_host": "4gb.local",
+  "ssh_user": "padowc",
+  "image_mode": "centerline"
+}
