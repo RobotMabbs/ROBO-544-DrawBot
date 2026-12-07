@@ -40,7 +40,7 @@ DISABLE = LOW
 # 200 step motor (Full) * 3.7 gear ratio * 4:1 belt ratio
 # This means that steps correspond to one full rotation of the arm, rather
 # than one full rotation of the motor
-STEPS = 200*3.7*4
+STEPS = 200*4.36*4
 
 class Motor:
     # Direction
@@ -262,7 +262,7 @@ class Motor:
         lgpio.gpio_write(self.chip,self.step,LOW)
 
     def getAngle(self):
-        return 2 * 3.141592 * (self.position / self.getRevolution())
+        return 2 * np.pi * (self.position / self.getRevolution())
 # End of Unipolar Motor class
 
 # Test routine

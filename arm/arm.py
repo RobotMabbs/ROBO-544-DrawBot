@@ -41,12 +41,12 @@ class Arm:
 
     def penUp(self):
         self.servo.up()
-        time.sleep(1.5)
+        time.sleep(1)
         return
 
     def penDown(self):
         self.servo.down()
-        time.sleep(1.5)
+        time.sleep(1)
         return
 
     def clamp(value, min_val, max_val):
@@ -63,22 +63,37 @@ class Arm:
         return mm.dhTransform(self.a1, 0, 0, self.t1) @ mm.dhTransform(self.a2, 0, 0, self.t2)
 
     def getIk(self, x, y):
-        t2a = 2 * np.arctan(np.sqrt(
-            ((self.a1 + self.a2)**2 - (x**2 + y**2)) /
-            ((x**2 + y**2) - (self.a1 - self.a2)**2)
-        ))
+        # t2a = 2 * np.arctan(np.sqrt(
+        #     ((self.a1 + self.a2)**2 - (x**2 + y**2)) /
+        #     ((x**2 + y**2) - (self.a1 - self.a2)**2)
+        # ))
+        # t2b = -t2a
+
+        D = (x**2 + y**2 - self.a1**2 - self.a2**2) / \
+        (2 * self.a1 * self.a2)
+
+        t2a = np.arccos(D)
         t2b = -t2a
 
-        t1a = np.arctan2(y, x) - \
-            np.arctan2(self.a2 * np.sin(t2a), self.a1 + self.a2 * np.cos(t2a))
-        t1b = np.arctan2(y, x) - \
-            np.arctan2(self.a2 * np.sin(t2b), self.a1 + self.a2 * np.cos(t2b))
+        t1a = np.arctan2(y, x) \
+            - np.arctan2(self.a2*np.sin(t2a), self.a1 + self.a2*np.cos(t2a))
+        t1b = np.arctan2(y, x) \
+            - np.arctan2(self.a2*np.sin(t2b), self.a1 + self.a2*np.cos(t2b))
 
         tself = np.array([self.t1, self.t2])
         ta = np.array([t1a, t2a])
         tb = np.array([t1b, t2b])
-        diffa = np.sqrt(np.sum( (tself - ta)**2 ))
-        diffb = np.sqrt(np.sum( (tself - tb)**2 ))
+        # print(ta)
+        # print(tb)
+        diffa = np.linalg.norm(np.arctan2(
+            np.sin(tself - ta),
+            np.cos(tself - ta)
+        ))
+
+        diffb = np.linalg.norm(np.arctan2(
+            np.sin(tself - tb),
+            np.cos(tself - tb)
+        ))
 
         if diffa < diffb:
             return ta
@@ -93,16 +108,8 @@ class Arm:
             newpos2 -= m2.oneRevolution
 
         # larger diff travels at max speed, and smaller diff travels slower
-        delta1 = np.abs(newpos1 - self.m1.position)
-        delta2 = np.abs(newpos2 - self.m2.position)
-
-        pulse=0.0005
-        if delta1 > delta2:
-            m1interval = pulse
-            m2interval = pulse * (2*delta1/delta2 - 1) if delta2 != 0 else float('inf')
-        else:
-            m2interval = pulse
-            m1interval = pulse * (2*delta2/delta1 - 1) if delta1 != 0 else float('inf')
+        delta1 = newpos1 - self.m1.position
+        delta2 = newpos2 - self.m2.position
 
         # Figure which direction to turn
         if delta1 > self.m1.oneRevolution/2:
@@ -111,9 +118,9 @@ class Arm:
             delta1 = self.m1.oneRevolution + delta1
 
         if delta2 > self.m2.oneRevolution/2:
-            delta2 = self.m2.oneRevolution/2 - delta1
+            delta2 = self.m2.oneRevolution/2 - delta2
         elif delta2 < (0-self.m2.oneRevolution/2):
-            delta2 = self.m2.oneRevolution + delta1
+            delta2 = self.m2.oneRevolution + delta2
 
         if delta1 > 0:
             self.m1.setDir(self.m1.CLOCKWISE)
@@ -125,7 +132,18 @@ class Arm:
             self.m2.setDir(self.m2.CLOCKWISE)
         elif delta2 < 0:
             delta2 = 0 - delta2
-            self.m2.setDir(self.m1.ANTICLOCKWISE)
+            self.m2.setDir(self.m2.ANTICLOCKWISE)
+
+        diff1 = np.abs(delta1)
+        diff2 = np.abs(delta2)
+
+        pulse=0.0005
+        if diff1 > diff2:
+            m1interval = pulse
+            m2interval = pulse * (2*diff1/diff2 - 1) if diff2 != 0 else float('inf')
+        else:
+            m2interval = pulse
+            m1interval = pulse * (2*diff2/diff1 - 1) if diff1 != 0 else float('inf')
 
         print(f"d1: {delta1}, delay: {m1interval}")
         print(f"d2: {delta2}, delay: {m2interval}")
@@ -136,13 +154,13 @@ class Arm:
         m2state = LOW
 
         try:
-            while delta1 > 0 or delta2 > 0:
+            while diff1 > 0 or diff2 > 0:
                 current_time = time.perf_counter()
                 # print(f"d1: {delta1}, d2: {delta2}")
                 # print(f"current: {current_time}, m2: {next_step_m2}")
 
                 # Check if it's time to toggle Motor 1
-                if current_time >= next_step_m1 and delta1 > 0:
+                if current_time >= next_step_m1 and diff1 > 0:
                     if m1state == LOW:
                         m1state = HIGH
                         self.m1.setHigh()
@@ -151,10 +169,10 @@ class Arm:
                         m1state = LOW
                         self.m1.setLow()
                         next_step_m1 = current_time + m1interval
-                        delta1 -= 1
+                        diff1 -= 1
 
                 # Check if it's time to toggle Motor 2
-                if current_time >= next_step_m2 and delta2 > 0:
+                if current_time >= next_step_m2 and diff2 > 0:
                     if m2state == LOW:
                         m2state = HIGH
                         self.m2.setHigh()
@@ -163,25 +181,27 @@ class Arm:
                         m2state = LOW
                         self.m2.setLow()
                         next_step_m2 = current_time + m2interval
-                        delta2 -= 1
+                        diff2 -= 1
+            self.m1.position = newpos1
+            self.m2.position = newpos2
 
-
-                # time.sleep(0.00001)
+            time.sleep(0.0001)
 
         except KeyboardInterrupt:
             print("\nStopping motors.")
             self.stop()
 
     def move(self, x, y):
+        # if x > self.boundx
         thetas = self.getIk(x, y)
         t1 = thetas[0]
-        t2 = thetas[1]
+        t2 = thetas[1] + t1
 
         print(f"t1: {t1}")
         print(f"t2: {t2}")
 
-        step1 = int((t1 / (2 * np.pi)) * self.m1.oneRevolution)
-        step2 = int((t2 / (2 * np.pi)) * self.m2.oneRevolution)
+        step1 = int(t1*(self.m1.oneRevolution / (2 * np.pi)))
+        step2 = int(t2*(self.m2.oneRevolution / (2 * np.pi)))
 
         print(f"pos1: {self.m1.position}")
         print(f"pos2: {self.m2.position}")
@@ -189,18 +209,16 @@ class Arm:
         print(f"step1: {step1}")
         print(f"step2: {step2}")
 
-        self.m1.goto(step1)
+        self.dualGoto(step1=step1, step2=step2)
+
         self.t1 = t1
-        self.m2.goto(step2)
         self.t2 = t2
 
-        self.m1.stop()
-        self.m2.stop()
         return
 
-    def testTurn(self, theta):
-        step1 = int((theta / (2 * np.pi)) * self.m1.oneRevolution)
-        step2 = int((theta / (2 * np.pi)) * self.m2.oneRevolution)
+    def testTurn(self, theta1, theta2):
+        step1 = int(theta1*(self.m1.oneRevolution / (2 * np.pi)))
+        step2 = int(theta2*(self.m2.oneRevolution / (2 * np.pi)))
 
         print(f"pos1: {self.m1.position}")
         print(f"pos2: {self.m2.position}")
@@ -208,16 +226,14 @@ class Arm:
         print(f"step1: {step1}")
         print(f"step2: {step2}")
 
-        # self.m1.goto(step1)
-        self.m2.goto(step2)
-        # self.m1.goto(0)
-        # self.m2.goto(np.pi)
-        self.m1.stop()
-        self.m2.stop()
+        self.dualGoto(step1=step1, step2=step2)
 
     def stop(self):
         self.m1.stop()
         self.m2.stop()
+
+    # def moveOne(self, x, y):
+
 
 # Test routine
 if __name__ == '__main__':
@@ -232,22 +248,48 @@ if __name__ == '__main__':
     m2 = Motor(step=18,direction=24,enable=4,ms1=21,ms2=22,ms3=27)
     servo = Servo(pin=23, min_angle=0, max_angle=180, up_angle=120, down_angle=0)
 
-    arm = Arm(20.32, 25.4, m1, m2, servo)
+    arm = Arm(25.4, 20.32, m1, m2, servo)
     # arm.penUp()
     # arm.penDown()
     # arm.penUp()
+    # print(f"ik: \n{arm.getIk(20.32, 25.4)}")
+    print(f"one rev: {arm.m1.oneRevolution}")
 
     np.set_printoptions(precision=3, suppress=True)
-    print(f"fk: \n{arm.getFk()}")
+    # print(f"fk: \n{arm.getFk()}")
 
-    print(f"ik: \n{arm.getIk(20.32, 25.4)}")
-    print(f"pos: {m1.position}, {m2.position}")
-    arm.dualGoto(1000, 7920)
-    arm.stop()
-    # arm.move(20.32, 25.4)
+    print(f"ik: \n{arm.getIk(15.32, 30.4)}")
+    # print(f"pos: {m1.position}, {m2.position}")
+
+    # arm.testTurn(np.pi/2, np.pi/2 + np.pi/4)
+
+    # arm.testTurn(0.1, 1.795)
+    # Cross
+    # arm.move(25.4, 20.32)
+    # arm.move(30.4, 20.32) # left
+    # arm.move(25.4, 20.32)
+    # arm.move(25.4, 25.32) # up
+    # arm.move(25.4, 20.32)
+    # arm.move(20.4, 20.32) # right
+    # arm.move(25.4, 20.32)
+    # arm.move(25.4, 15.32) # down
+    # arm.move(25.4, 20.32)
+
+    # Square
+    arm.move(25.4, 20.32)
+    arm.move(30.4, 25.32) # (top left)
+    arm.move(20.4, 25.32) # (top right)
+    arm.move(20.4, 15.32) # (bottom right)
+    arm.move(30.4, 15.32) # (bottom left)
+    arm.move(30.4, 25.32) # (top left)
+    arm.move(25.4, 20.32)
+
+    # arm.testTurn(0, np.pi/2 + np.pi/4)
+    # arm.testTurn(0, np.pi/2 - np.pi/4)
+    # arm.testTurn(np.pi/4, np.pi/2)
+    # arm.testTurn(-np.pi/4, np.pi/2)
     # arm.move(10.32, 25.4)
-
+    arm.stop()
 
     # arm.move(26.4, 10)
-    # arm.testTurn(np.pi/2 + np.pi/4)
 
