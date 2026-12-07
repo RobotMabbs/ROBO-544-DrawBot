@@ -17,6 +17,7 @@ import time
 
 #import RPi.GPIO as GPIO
 import lgpio
+import numpy as np
 
 # The stepper motor can be driven in five different modes
 # See http://en.wikipedia.org/wiki/Stepper_motor
@@ -35,7 +36,11 @@ HIGH = 1
 LOW = 0
 ENABLE = HIGH
 DISABLE = LOW
-STEPS = 200*4.36 # 200 step motor (Full) 4.36 gear ratio
+
+# 200 step motor (Full) * 3.7 gear ratio * 4:1 belt ratio
+# This means that steps correspond to one full rotation of the arm, rather
+# than one full rotation of the motor
+STEPS = 200*3.7*4
 
 class Motor:
     # Direction
@@ -203,7 +208,6 @@ class Motor:
         if self.position == self.oneRevolution:
                 self.position = 0
         return self.position
-
     # Stop the motor
     def stop(self):
         self.halt = True
@@ -217,6 +221,9 @@ class Motor:
     # Set the position counter
     def setPosition(self,pos=1):
         self.position = pos
+
+    def setPositionAngle(self,theta=0):
+        self.position = int((theta / (2 * np.pi)) * self.oneRevolution)
 
     # Set Step size
     def setStepSize(self,size):
@@ -244,6 +251,8 @@ class Motor:
     def setDebug(self,level):
         self.debug = level
 
+    def getAngle(self):
+        return 2 * 3.141592 * (self.position / self.getRevolution())
 # End of Unipolar Motor class
 
 # Test routine
