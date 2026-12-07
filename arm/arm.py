@@ -96,13 +96,13 @@ class Arm:
         delta1 = np.abs(newpos1 - self.m1.position)
         delta2 = np.abs(newpos2 - self.m2.position)
 
-        pulse=0.0007
+        pulse=0.0005
         if delta1 > delta2:
             m1interval = pulse
-            m2interval = (delta1 / delta2)*2*pulse - pulse if delta2 != 0 else float('inf')
+            m2interval = pulse * (2*delta1/delta2 - 1) if delta2 != 0 else float('inf')
         else:
             m2interval = pulse
-            m1interval = (delta2 / delta1)*2*pulse - pulse if delta1 != 0 else float('inf')
+            m1interval = pulse * (2*delta2/delta1 - 1) if delta1 != 0 else float('inf')
 
         # Figure which direction to turn
         if delta1 > self.m1.oneRevolution/2:
@@ -204,7 +204,7 @@ class Arm:
 
         print(f"pos1: {self.m1.position}")
         print(f"pos2: {self.m2.position}")
-        
+
         print(f"step1: {step1}")
         print(f"step2: {step2}")
 
