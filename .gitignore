@@ -2,4 +2,5 @@
 *.svg
 *.jpg
 *.gif
+*.kra
 __pycache__
