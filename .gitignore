@@ -2,3 +2,4 @@
 *.svg
 *.jpg
 *.gif
+__pycache__
