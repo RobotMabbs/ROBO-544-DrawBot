@@ -8,6 +8,9 @@ import os
 
 os.environ["GPIOZERO_PIN_FACTORY"] = "pigpio"
 
+HIGH = 1
+LOW = 0
+
 class Arm:
     # bounds = distances from starting position that robot is allowed to move
     # bounds = (left, right, up, down)
@@ -81,35 +84,93 @@ class Arm:
             return ta
         return tb
 
-    # def dualGoto(self, step1, step2):
-    #     # larger diff travels at max speed, and smaller diff scales down
-    #     diff1 = np.abs(step1 - self.m1.position)
-    #     diff2 = np.abs(step2 - self.m2.position)
+    def dualGoto(self, step1, step2):
+        newpos1 = step1
+        newpos2 = step2
+        while newpos1 > m1.oneRevolution:
+            newpos1 -= m1.oneRevolution
+        while newpos2 > m2.oneRevolution:
+            newpos2 -= m2.oneRevolution
 
-        
-    #     if diff1 > diff2:
-    #         m1delay = 
+        # larger diff travels at max speed, and smaller diff travels slower
+        delta1 = np.abs(newpos1 - self.m1.position)
+        delta2 = np.abs(newpos2 - self.m2.position)
+
+        pulse=0.0007
+        if delta1 > delta2:
+            m1interval = pulse
+            m2interval = (delta1 / delta2)*2*pulse - pulse if delta2 != 0 else float('inf')
+        else:
+            m2interval = pulse
+            m1interval = (delta2 / delta1)*2*pulse - pulse if delta1 != 0 else float('inf')
+
+        # Figure which direction to turn
+        if delta1 > self.m1.oneRevolution/2:
+            delta1 = self.m1.oneRevolution/2 - delta1
+        elif delta1 < (0-self.m1.oneRevolution/2):
+            delta1 = self.m1.oneRevolution + delta1
+
+        if delta2 > self.m2.oneRevolution/2:
+            delta2 = self.m2.oneRevolution/2 - delta1
+        elif delta2 < (0-self.m2.oneRevolution/2):
+            delta2 = self.m2.oneRevolution + delta1
+
+        if delta1 > 0:
+            self.m1.setDir(self.m1.CLOCKWISE)
+        elif delta1 < 0:
+            delta1 = 0 - delta1
+            self.m1.setDir(self.m1.ANTICLOCKWISE)
+
+        if delta2 > 0:
+            self.m2.setDir(self.m2.CLOCKWISE)
+        elif delta2 < 0:
+            delta2 = 0 - delta2
+            self.m2.setDir(self.m1.ANTICLOCKWISE)
+
+        print(f"d1: {delta1}, delay: {m1interval}")
+        print(f"d2: {delta2}, delay: {m2interval}")
+
+        next_step_m1 = time.perf_counter() + m1interval
+        next_step_m2 = time.perf_counter() + m2interval
+        m1state = LOW
+        m2state = LOW
+
+        try:
+            while delta1 > 0 or delta2 > 0:
+                current_time = time.perf_counter()
+                # print(f"d1: {delta1}, d2: {delta2}")
+                # print(f"current: {current_time}, m2: {next_step_m2}")
+
+                # Check if it's time to toggle Motor 1
+                if current_time >= next_step_m1 and delta1 > 0:
+                    if m1state == LOW:
+                        m1state = HIGH
+                        self.m1.setHigh()
+                        next_step_m1 = current_time + pulse
+                    else:
+                        m1state = LOW
+                        self.m1.setLow()
+                        next_step_m1 = current_time + m1interval
+                        delta1 -= 1
+
+                # Check if it's time to toggle Motor 2
+                if current_time >= next_step_m2 and delta2 > 0:
+                    if m2state == LOW:
+                        m2state = HIGH
+                        self.m2.setHigh()
+                        next_step_m2 = current_time + pulse
+                    else:
+                        m2state = LOW
+                        self.m2.setLow()
+                        next_step_m2 = current_time + m2interval
+                        delta2 -= 1
 
 
-    #     try:
-    #         while True:
-    #             current_time = time.perf_counter()
+                # time.sleep(0.00001)
 
-    #             # Check if it's time to toggle Motor 1
-    #             if current_time - last_step_time_m1 >= m1_step_delay:
-    #                 m1_state = not m1_state
-    #                 GPIO.output(MOTOR1_STEP, m1_state)
-    #                 last_step_time_m1 = current_time
-
-    #             # Check if it's time to toggle Motor 2
-    #             if current_time - last_step_time_m2 >= m2_step_delay:
-    #                 m2_state = not m2_state
-    #                 GPIO.output(MOTOR2_STEP, m2_state)
-    #                 last_step_time_m2 = current_time
-
-    #     except KeyboardInterrupt:
-    #         print("\nStopping motors.")
-    #         GPIO.cleanup()
+        except KeyboardInterrupt:
+            print("\nStopping motors.")
+            self.stop()
 
     def move(self, x, y):
         thetas = self.getIk(x, y)
@@ -154,6 +215,10 @@ class Arm:
         self.m1.stop()
         self.m2.stop()
 
+    def stop(self):
+        self.m1.stop()
+        self.m2.stop()
+
 # Test routine
 if __name__ == '__main__':
     def signal_handler(sig, frame):
@@ -176,10 +241,13 @@ if __name__ == '__main__':
     print(f"fk: \n{arm.getFk()}")
 
     print(f"ik: \n{arm.getIk(20.32, 25.4)}")
+    print(f"pos: {m1.position}, {m2.position}")
+    arm.dualGoto(1000, 7920)
+    arm.stop()
     # arm.move(20.32, 25.4)
     # arm.move(10.32, 25.4)
 
 
     # arm.move(26.4, 10)
-    arm.testTurn(np.pi/2 + np.pi/4)
+    # arm.testTurn(np.pi/2 + np.pi/4)
 

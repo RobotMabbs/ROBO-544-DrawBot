@@ -251,6 +251,16 @@ class Motor:
     def setDebug(self,level):
         self.debug = level
 
+    def setDir(self, direction):
+        lgpio.gpio_write(self.chip,self.direction,direction)
+        lgpio.gpio_write(self.chip,self.enable,ENABLE)
+
+    def setHigh(self):
+        lgpio.gpio_write(self.chip,self.step,HIGH)
+
+    def setLow(self):
+        lgpio.gpio_write(self.chip,self.step,LOW)
+
     def getAngle(self):
         return 2 * 3.141592 * (self.position / self.getRevolution())
 # End of Unipolar Motor class
