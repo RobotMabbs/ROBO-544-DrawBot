@@ -1,7 +1,6 @@
 from servo_class import Servo
 from time import sleep
 
-
 servo = Servo(pin=23, min_angle=0, max_angle=180, up_angle=120, down_angle=0)
 
 try:
