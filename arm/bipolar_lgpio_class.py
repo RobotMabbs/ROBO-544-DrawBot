@@ -55,8 +55,8 @@ class Motor:
     SIXTEENTH = 16  # 3200 steps
     THIRTYSECONDTH = 32  # 6400 steps DRV8825 H-Circuit only
 
-    pulse=0.0007
-    interval=0.0007
+    pulse=0.0005
+    interval=0.0005
     oneRevolution = STEPS # If FULL step size
     position = 0    # Current position (200 x stepsize)
     debug = False   # Print debug statements
