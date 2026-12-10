@@ -12,7 +12,7 @@ def image_to_vector(image: np.ndarray):
   """Returns a list of curves making up the svg and the svg"""
   gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
   bmp = potrace.Bitmap(gray)
-  plist = bmp.trace(turdsize=1, alphamax=2.0)
+  plist = bmp.trace(opticurve=0)
 
   parts = []
   for curve in plist:
@@ -36,48 +36,12 @@ def image_to_vector(image: np.ndarray):
   open("output.svg", "w").write(svg)
   return plist, svg
 
-def bezier_flatness(p0, p1, p2, p3):
-    chord = p3 - p0
-    length = np.linalg.norm(chord)
+def bezier(p0, p1, p2, p3, n=12):
+    t = np.linspace(0, 1, n)[:, None]
+    return ((1-t)**3 * p0 + 3*(1-t)**2*t * p1 +
+            3*(1-t)*t**2 * p2 + t**3 * p3)
 
-    if length < 1e-9:
-        return max(
-            np.linalg.norm(p1 - p0),
-            np.linalg.norm(p2 - p0)
-        )
-
-    d1 = abs(chord[0] * (p1 - p0)[1] - chord[1] * (p1 - p0)[0]) / length
-
-    d2 = abs(chord[0] * (p2 - p0)[1] - chord[1] * (p2 - p0)[0]) / length
-
-    return max(d1, d2)
-
-
-def bezier_adaptive(p0, p1, p2, p3, tolerance=0.25, depth=10):
-    if depth == 0 or bezier_flatness(p0, p1, p2, p3) <= tolerance:
-        return np.array([p0, p3])
-
-    # De Casteljau subdivision
-    p01 = (p0 + p1) / 2
-    p12 = (p1 + p2) / 2
-    p23 = (p2 + p3) / 2
-
-    p012 = (p01 + p12) / 2
-    p123 = (p12 + p23) / 2
-
-    mid = (p012 + p123) / 2
-
-    left = bezier_adaptive(
-        p0, p01, p012, mid, tolerance, depth - 1
-    )
-
-    right = bezier_adaptive(
-        mid, p123, p23, p3, tolerance, depth - 1
-    )
-
-    return np.vstack([left[:-1], right])
-
-def to_polylines(plist):
+def to_polylines(plist, samples):
     """Returns x,y points along the curves. The paths output is an array of "stroke"
     arrays made up of many connected (x,y) points i.e.
     [array([[0,0],[1,0],[2,0]]), array([[0,1],[1,1],[2,1]])"""
@@ -89,11 +53,15 @@ def to_polylines(plist):
             end = np.array([seg.end_point.x, seg.end_point.y])
             if seg.is_corner:
                 c = np.array([seg.c.x, seg.c.y])
-                pts += [c, end]
+                interp_last = np.linspace(cur, c, samples)
+                interp = np.linspace(c, end, samples)
+                pts += list(interp_last)
+                pts += list(interp)
+
             else:
                 c1 = np.array([seg.c1.x, seg.c1.y])
                 c2 = np.array([seg.c2.x, seg.c2.y])
-                pts += list(bezier_adaptive(cur, c1, c2, end, tolerance=0.05)[1:])
+                pts += list(bezier(cur, c1, c2, end, samples)[1:])
             cur = end
         paths.append(np.array(pts))
     return paths
@@ -146,12 +114,13 @@ def main():
 
   image = cv2.imread(args.image)
   list, vector = image_to_vector(image)
-  paths = to_polylines(list)
+  paths = to_polylines(list, 10)
+#   print(paths)
   print(f"{len(paths)} strokes, {sum(len(p) for p in paths)} points")
-
-  print(paths)
   plotting(paths, image.shape, points_per_frame=args.step, save=args.save)
 
 
 if __name__ == "__main__":
   main()
+
+
