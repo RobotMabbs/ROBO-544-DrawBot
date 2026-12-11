@@ -1,5 +1,8 @@
 from gpiozero import AngularServo
 
+UP = 1
+DOWN = 0
+
 class Servo:
     def __init__(self, pin, min_angle, max_angle, up_angle, down_angle):
         self.min_angle = min_angle
@@ -15,11 +18,17 @@ class Servo:
 
         return
 
+    def setState(self, state):
+        if state == UP:
+            self.up()
+        else:
+            self.down()
+
     def up(self):
         self.servo.angle = self.up_angle
 
     def down(self):
         self.servo.angle = self.down_angle
 
-    def set_angle(self, angle):
-        self.servo.angle = self.down_angle
+    def setAngle(self, angle):
+        self.servo.angle = angle
