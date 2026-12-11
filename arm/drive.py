@@ -10,12 +10,12 @@ import image_to_vector as imv
 
 if __name__ == '__main__':
     name = "elephantorigonal.jpg"
-    scale = 15
+    scale = 16
     a1 = 20.32
     a2 = 25.4
     drawsize = np.array([scale, scale])
     start = np.array([35, 15])
-    offset = np.array([a1 - drawsize[0] / 2, a2 - drawsize[1] / 2])
+    offset = np.array([a1 +3 - drawsize[0] / 2, a2 -7.5 - drawsize[1] / 2])
     end = np.array([35, 0])
 
     m1 = Motor(step=19,direction=13,enable=12,ms1=16,ms2=17,ms3=20)

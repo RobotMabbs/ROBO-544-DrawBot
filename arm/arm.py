@@ -14,7 +14,7 @@ os.environ["GPIOZERO_PIN_FACTORY"] = "pigpio"
 HIGH = 1
 LOW = 0
 
-PULSE = 0.0005
+PULSE = 0.0004
 
 class Command:
     def run(self):
@@ -70,7 +70,9 @@ class Arm:
         self.y = self.a2;
         self.t1 = 0;
         self.t2 = np.pi/2;
-        self.backlash1 = 150
+        # self.backlash1 = 150 # horizontal values
+        # self.backlash2 = 180
+        self.backlash1 = 200
         self.backlash2 = 180
         self.lastdir1 = None
         self.lastdir2 = None
@@ -404,7 +406,8 @@ class Arm:
         for path in paths:
             newpath = []
             for pt in path:
-                x = (imshape[0] - pt[1]) * (drawsize[0] / imshape[0]) + offset[0]
+                x = (imshape[0] - pt[1]) * (drawsize[0] / imshape[0]) + offset[0] # flip
+                # x = pt[1] * (drawsize[0] / imshape[0]) + offset[0]
                 y = pt[0] * (drawsize[1] / imshape[1]) + offset[1]
                 # print(x, y)
                 newpath.append([x, y])
