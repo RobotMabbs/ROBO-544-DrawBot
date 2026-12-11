@@ -5,11 +5,49 @@ import time
 import mech_math as mm
 import numpy as np
 import os
+import matplotlib.pyplot as plt
+from matplotlib.animation import FuncAnimation, PillowWriter
 
 os.environ["GPIOZERO_PIN_FACTORY"] = "pigpio"
 
 HIGH = 1
 LOW = 0
+
+class Command:
+    def run(self):
+        raise NotImplementedError("Subclasses must implement run()")
+
+class DualMotorCommand(Command):
+    def __init__(self, arm, angle1, angle2):
+        self.arm = arm
+        self.angle1 = angle1
+        self.angle2 = angle2
+
+    def run(self):
+        self.arm.dualGoto(
+            self.angle1,
+            self.angle1 + self.angle2
+        )
+
+        self.arm.t1 = self.angle1
+        self.arm.t2 = self.angle2
+
+    def print(self):
+        print(f"Motor command: ({self.angle1}, {self.angle2})")
+
+class ServoCommand(Command):
+    def __init__(self, arm, state):
+        self.arm = arm
+        self.state = state
+
+    def run(self):
+        if self.state == 0:
+            self.arm.penDown()
+        else:
+            self.arm.penUp()
+
+    def print(self):
+        print(f"Servo command: {self.state}")
 
 class Arm:
     # bounds = distances from starting position that robot is allowed to move
@@ -41,12 +79,12 @@ class Arm:
 
     def penUp(self):
         self.servo.up()
-        time.sleep(1)
+        time.sleep(0.75)
         return
 
     def penDown(self):
         self.servo.down()
-        time.sleep(1)
+        time.sleep(0.75)
         return
 
     def clamp(value, min_val, max_val):
@@ -62,23 +100,20 @@ class Arm:
     def getFk(self):
         return mm.dhTransform(self.a1, 0, 0, self.t1) @ mm.dhTransform(self.a2, 0, 0, self.t2)
 
+    def getFk(self, t1, t2):
+        return mm.dhTransform(self.a1, 0, 0, t1) @ mm.dhTransform(self.a2, 0, 0, t2)
+
     def getIk(self, x, y):
+        a1 = self.a1
+        a2 = self.a2
         t2a = 2 * np.arctan(np.sqrt(
-            ((self.a1 + self.a2)**2 - (x**2 + y**2)) /
-            ((x**2 + y**2) - (self.a1 - self.a2)**2)
+            ((a1 + a2)**2 - (x**2 + y**2)) /
+            ((x**2 + y**2) - (a1 - a2)**2)
         ))
         t2b = -t2a
 
-        # D = (x**2 + y**2 - self.a1**2 - self.a2**2) / \
-        # (2 * self.a1 * self.a2)
-
-        # t2a = np.arccos(D)
-        # t2b = -t2a
-
-        t1a = np.arctan2(y, x) \
-            - np.arctan2(self.a2*np.sin(t2a), self.a1 + self.a2*np.cos(t2a))
-        t1b = np.arctan2(y, x) \
-            - np.arctan2(self.a2*np.sin(t2b), self.a1 + self.a2*np.cos(t2b))
+        t1a = np.arctan2(y, x) - np.arctan2(a2*np.sin(t2a), a1 + a2*np.cos(t2a))
+        t1b = np.arctan2(y, x) - np.arctan2(a2*np.sin(t2b), a1 + a2*np.cos(t2b))
 
         tself = np.array([self.t1, self.t2])
         ta = np.array([t1a, t2a])
@@ -99,28 +134,32 @@ class Arm:
             return ta
         return tb
 
-    def dualGoto(self, step1, step2):
+    def dualGoto(self, theta1, theta2):
+        step1 = int(theta1*(self.m1.oneRevolution / (2 * np.pi)))
+        step2 = int(theta2*(self.m2.oneRevolution / (2 * np.pi)))
+
         newpos1 = step1
         newpos2 = step2
-        while newpos1 > self.m1.oneRevolution:
-            newpos1 -= self.m1.oneRevolution
-        while newpos2 > self.m2.oneRevolution:
-            newpos2 -= self.m2.oneRevolution
+
+        # while newpos1 > self.m1.oneRevolution:
+        #     newpos1 -= self.m1.oneRevolution
+        # while newpos2 > self.m2.oneRevolution:
+        #     newpos2 -= self.m2.oneRevolution
 
         # larger diff travels at max speed, and smaller diff travels slower
         delta1 = newpos1 - self.m1.position
         delta2 = newpos2 - self.m2.position
 
         # Figure which direction to turn
-        if delta1 > self.m1.oneRevolution/2:
-            delta1 -= self.m1.oneRevolution
-        elif delta1 < -self.m1.oneRevolution/2:
-            delta1 += self.m1.oneRevolution
+        # if delta1 > self.m1.oneRevolution/2:
+        #     delta1 -= self.m1.oneRevolution
+        # elif delta1 < -self.m1.oneRevolution/2:
+        #     delta1 += self.m1.oneRevolution
 
-        if delta2 > self.m2.oneRevolution/2:
-            delta2 -= self.m2.oneRevolution
-        elif delta2 < -self.m2.oneRevolution/2:
-            delta2 += self.m2.oneRevolution
+        # if delta2 > self.m2.oneRevolution/2:
+        #     delta2 -= self.m2.oneRevolution
+        # elif delta2 < -self.m2.oneRevolution/2:
+        #     delta2 += self.m2.oneRevolution
 
         if delta1 > 0:
             self.m1.setDir(self.m1.CLOCKWISE)
@@ -137,7 +176,7 @@ class Arm:
         diff1 = np.abs(delta1)
         diff2 = np.abs(delta2)
 
-        pulse = 0.0005
+        pulse = 0.001
         if diff1 > diff2:
             m1interval = pulse
             m2interval = pulse * (2*diff1/diff2 - 1) if diff2 != 0 else float('inf')
@@ -181,8 +220,8 @@ class Arm:
                         self.m2.setLow()
                         next_step_m2 = time.perf_counter() + m2interval
                         diff2 -= 1
-            self.m1.position = newpos1
-            self.m2.position = newpos2
+            self.m1.position = step1
+            self.m2.position = step2
 
             # time.sleep(0.0001)
 
@@ -196,18 +235,67 @@ class Arm:
         t1 = thetas[0]
         t2 = thetas[1] + t1
 
-        # print(f"t1: {t1}")
-        # print(f"t2: {t2}")
-
-        step1 = int(t1*(self.m1.oneRevolution / (2 * np.pi)))
-        step2 = int(t2*(self.m2.oneRevolution / (2 * np.pi)))
-
-        self.dualGoto(step1=step1, step2=step2)
+        self.dualGoto(theta1=t1, theta2=t2)
 
         self.t1 = t1
         self.t2 = thetas[1]
         self.x = x;
         self.y = y;
+
+    def scaleToRobot(self, paths, imshape, drawsize, offset):
+        newpaths = []
+        for path in paths:
+            newpath = []
+            for pt in path:
+                x = pt[1]
+                y = pt[0]
+                newpath.append([x, y])
+            newpath = newpath * (drawsize / imshape) + offset
+            newpaths.append(newpath)
+        return newpaths
+
+    def generateCommands(self, paths):
+        commands = []
+        for path in paths:
+
+            for i, point in enumerate(path):
+                thetas = self.getIk(point[0], point[1])
+                commands.append(DualMotorCommand(self, thetas[0], thetas[1]))
+                if i == 0:
+                    commands.append(ServoCommand(self, 0)) # Pen down
+
+            # repeat start
+            repeat = int(len(path) * 0.05)
+            for i, point in enumerate(path[:repeat]):
+                thetas = self.getIk(point[0], point[1])
+                commands.append(DualMotorCommand(self, thetas[0], thetas[1]))
+
+            commands.append(ServoCommand(self, 1)) # Pen down
+        return commands
+
+    def previewCommands(self, commands):
+        for command in commands:
+
+            if isinstance(command, DualMotorCommand):
+                t1 = command.angle1
+                t2 = command.angle2
+                T = self.getFk(t1, t2)
+                pos = T[0:2, 3]
+                plt.plot(pos[1], pos[0], "ro")
+
+        plt.plot(0, 0, "bo")
+        plt.gca().invert_yaxis()
+        plt.gca().invert_xaxis()
+        plt.show()
+
+    def executeCommands(self, commands):
+        try:
+            for command in commands:
+                command.run()
+
+        except KeyboardInterrupt:
+            print("\nStopping arm.")
+            self.stop()
 
     def testTurn(self, theta1, theta2):
         step1 = int(theta1*(self.m1.oneRevolution / (2 * np.pi)))
@@ -219,7 +307,7 @@ class Arm:
         # print(f"step1: {step1}")
         # print(f"step2: {step2}")
 
-        self.dualGoto(step1=step1, step2=step2)
+        self.dualGoto(theta1, theta2)
 
     def stop(self):
         self.m1.stop()
@@ -262,7 +350,6 @@ if __name__ == '__main__':
 
     # m2.turn(1000, m2.CLOCKWISE)
     # m2.turn(1000, m2.ANTICLOCKWISE)
-
 
     # arm.testTurn(0.1, 1.795)
     # Cross
