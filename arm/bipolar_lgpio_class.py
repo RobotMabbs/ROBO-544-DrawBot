@@ -37,7 +37,7 @@ LOW = 0
 ENABLE = HIGH
 DISABLE = LOW
 
-# 200 step motor (Full) * 3.7 gear ratio * 4:1 belt ratio
+# 200 step motor (Full) * 4.36 gear ratio * 4:1 belt ratio
 # This means that steps correspond to one full rotation of the arm, rather
 # than one full rotation of the motor
 STEPS = 200*4.36*4
@@ -55,8 +55,8 @@ class Motor:
     SIXTEENTH = 16  # 3200 steps
     THIRTYSECONDTH = 32  # 6400 steps DRV8825 H-Circuit only
 
-    pulse=0.0005
-    interval=0.0005
+    pulse=0.0002
+    interval=0.0002
     oneRevolution = STEPS # If FULL step size
     position = 0    # Current position (200 x stepsize)
     debug = False   # Print debug statements
