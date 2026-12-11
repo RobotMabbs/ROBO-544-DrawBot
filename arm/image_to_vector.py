@@ -11,8 +11,9 @@ def load_image(name):
 def image_to_vector(image: np.ndarray):
   """Returns a list of curves making up the svg and the svg"""
   gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+#   upscaled_cubic = cv2.resize(gray, (500, 500), interpolation=cv2.INTER_CUBIC)
   bmp = potrace.Bitmap(gray)
-  plist = bmp.trace(opticurve=0)
+  plist = bmp.trace(turdsize=10, opticurve=1)
 
   parts = []
   for curve in plist:
@@ -114,7 +115,7 @@ def main():
 
   image = cv2.imread(args.image)
   list, vector = image_to_vector(image)
-  paths = to_polylines(list, 10)
+  paths = to_polylines(list, 5)
 #   print(paths)
   print(f"{len(paths)} strokes, {sum(len(p) for p in paths)} points")
   plotting(paths, image.shape, points_per_frame=args.step, save=args.save)
